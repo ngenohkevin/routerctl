@@ -150,7 +150,7 @@ export function deltaSourceNote(d: PowerDelta | null | undefined): string | null
 /** "TV group is on and in use", "TV group is on standby", from the Delta's load; plain "on" when the Pi can't tell. */
 export function tvStateText(s: PowerStatus | null, on: boolean | null): string {
   if (on === null) return 'TV group is not answering';
-  if (!on) return 'TV group is off';
+  if (!on) return s?.tvBackOnAt ? `TV group is off, back on at ${dayClock(s.tvBackOnAt)}` : 'TV group is off';
   return s?.tvInUse === true ? 'TV group is on and in use' : s?.tvInUse === false ? 'TV group is on standby' : 'TV group is on';
 }
 

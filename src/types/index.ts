@@ -770,6 +770,8 @@ export interface PowerStatus {
   runtime?: PowerRuntime | null;
   /** With the TV group on: whether anyone's watching, from the Delta's load; null when it can't tell. */
   tvInUse?: boolean | null;
+  /** TV group was switched off by hand: the Pi switches it back on at this time (the end of quiet hours). Older agents omit it. */
+  tvBackOnAt?: string | null;
   updatedAt: string | null;
 }
 
