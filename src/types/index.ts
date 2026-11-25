@@ -770,8 +770,10 @@ export interface PowerStatus {
   runtime?: PowerRuntime | null;
   /** With the TV group on: whether anyone's watching, from the Delta's load; null when it can't tell. */
   tvInUse?: boolean | null;
-  /** TV group was switched off by hand: the Pi switches it back on at this time (the end of quiet hours). Older agents omit it. */
+  /** TV group was switched off at its button or in the Tapo app: the Pi switches it back on at this time (at once in the day, 07:00 at night). Older agents omit it. */
   tvBackOnAt?: string | null;
+  /** TV group was switched off here, on the Power page: it stays off until it is switched on again. */
+  tvKeptOff?: boolean;
   updatedAt: string | null;
 }
 
