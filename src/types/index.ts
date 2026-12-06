@@ -983,4 +983,6 @@ export interface TorBoxCDNStatus {
   windowReadings: number;
   servers: TorBoxServerInfo[];
   testFileGB?: number;
+  /** Why the chooser can't test now (no test file, no download link). */
+  problem?: string;
 }

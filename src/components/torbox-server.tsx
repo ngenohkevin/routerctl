@@ -98,6 +98,7 @@ export function TorBoxServer({
       </div>
 
       <div className="space-y-1 text-[11px] text-ink-3">
+        {status.problem && <p className="text-amber">{status.problem}</p>}
         {status.mode === 'watch' &&
           (status.wouldSwitch ? (
             <p>
