@@ -910,3 +910,77 @@ export interface PowerHistory {
 }
 
 export type PowerExtendRequest = { minutes: 10 | 30 } | { until: 'power' } | { off: true };
+
+// TorBox server chooser (agent: GET/POST /api/torbox/cdn). Never carries the
+// API key or a download link.
+export type TorBoxMode = 'watch' | 'auto' | 'manual';
+
+export interface TorBoxPair {
+  region: string;
+  regionLabel: string;
+  line: string;
+  lineLabel: string;
+  firstByteS: number;
+  tvMbps: number;
+  piMbps: number;
+  rttMs: number;
+  rounds: number;
+  usable: boolean;
+  lastGood: boolean;
+  current: boolean;
+  at: string;
+}
+
+export interface TorBoxCheck {
+  at: string;
+  bad: boolean;
+  status: number;
+  firstByteS: number;
+  mbps: number;
+  rttMs: number;
+  error?: string;
+}
+
+export interface TorBoxSwitch {
+  at: string;
+  from: string;
+  fromLabel: string;
+  to: string;
+  toLabel: string;
+  reason: string;
+}
+
+export interface TorBoxServerInfo {
+  region: string;
+  label: string;
+  name: string;
+  unusableUntil?: string;
+}
+
+export interface TorBoxCDNStatus {
+  mode: TorBoxMode;
+  region: string;
+  regionLabel: string;
+  server?: string;
+  serverName?: string;
+  line?: string;
+  lineLabel?: string;
+  linePinned: boolean;
+  since?: string;
+  streaming: boolean;
+  inTrouble: boolean;
+  badChecks: number;
+  lastCheck?: TorBoxCheck;
+  shortlist: TorBoxPair[];
+  pairs: TorBoxPair[];
+  lastRound?: string;
+  nextRound?: string;
+  lastSwitch?: TorBoxSwitch;
+  lastMove?: TorBoxSwitch;
+  wouldSwitch?: string;
+  pendingLine?: string;
+  windowKB: number;
+  windowReadings: number;
+  servers: TorBoxServerInfo[];
+  testFileGB?: number;
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Globe, Play, Crown, RefreshCw, Pin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,7 +19,9 @@ import { toast } from 'sonner';
 import { timeAgo } from '@/components/device-detail-dialog';
 import { Panel, PanelHeader } from '@/components/shell/panel';
 import { Led, toneFor, type LedTone } from '@/components/shell/led';
-import { useNetwork } from '@/stores/network';
+import { Segmented } from '@/components/shell/segmented';
+import { TorBoxServer } from '@/components/torbox-server';
+import { useNetwork, useNetworkStore } from '@/stores/network';
 import { dayClock } from '@/lib/power';
 import type { WANLink, CDNGroupStatus, CFHealth, LineState } from '@/types';
 
@@ -61,45 +63,6 @@ function lineTone(l: WANLink): LedTone {
   return l.state ? toneFor(l.state) : 'link';
 }
 
-/** Segmented pair of buttons (auto / manual style). */
-function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  disabled,
-}: {
-  value: T;
-  options: { value: T; label: string; icon?: ReactNode }[];
-  onChange: (v: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="inline-flex rounded-md border border-hairline bg-inset p-0.5" role="radiogroup">
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            disabled={disabled || on}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'flex h-7 items-center gap-1.5 rounded-[5px] px-2.5 text-xs font-medium transition-colors duration-150',
-              on ? 'bg-raised text-ink' : 'text-ink-3 hover:text-ink-2',
-              'disabled:cursor-default'
-            )}
-          >
-            {o.icon}
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 interface UplinksCardProps {
   /** When provided, each link gets a "Test" button that measures that line. */
   onTest?: (iface: string, label: string) => void;
@@ -112,7 +75,7 @@ interface UplinksCardProps {
 }
 
 export function UplinksCard({ onTest, allowSetPrimary, disabled, refreshToken }: UplinksCardProps) {
-  const { links, failover, cdn, loaded, refresh } = useNetwork();
+  const { links, failover, cdn, torbox, loaded, refresh } = useNetwork();
   const [confirmTarget, setConfirmTarget] = useState<WANLink | null>(null);
   const [switching, setSwitching] = useState(false);
   const [cdnSwitching, setCdnSwitching] = useState(false);
@@ -534,6 +497,13 @@ export function UplinksCard({ onTest, allowSetPrimary, disabled, refreshToken }:
                     })}
                   </div>
                   {isAuto && g.lastAutoReason && <p className="text-[11px] text-ink-4">{g.lastAutoReason}</p>}
+                  {g.group === 'torbox' && torbox && (
+                    <TorBoxServer
+                      status={torbox}
+                      disabled={disabled}
+                      onChange={(t) => useNetworkStore.setState({ torbox: t })}
+                    />
+                  )}
                 </div>
               );
             })}

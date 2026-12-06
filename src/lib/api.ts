@@ -34,6 +34,8 @@ import type {
   PowerHistory,
   PowerSettings,
   PowerStatus,
+  TorBoxCDNStatus,
+  TorBoxMode,
 } from '@/types';
 
 const API_BASE = process.env.NEXT_PUBLIC_AGENT_URL || '/api';
@@ -128,7 +130,7 @@ async function fetchApi<T>(
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({ error: 'Unknown error' }));
-    throw new Error(error.error || `HTTP ${response.status}`);
+    throw Object.assign(new Error(error.error || `HTTP ${response.status}`), { status: response.status });
   }
 
   return response.json();
@@ -731,6 +733,23 @@ export const api = {
 
   async getCdnSteering(): Promise<CDNSteering> {
     return fetchApi<CDNSteering>('/wan/cdn');
+  },
+
+  /** The TorBox server chooser; null when it is off on the Pi (503). */
+  async getTorBoxCdn(): Promise<TorBoxCDNStatus | null> {
+    try {
+      return await fetchApi<TorBoxCDNStatus>('/torbox/cdn');
+    } catch (e) {
+      if ((e as { status?: number }).status === 503) return null;
+      throw e;
+    }
+  },
+
+  async setTorBoxCdn(body: { mode: TorBoxMode } | { region: string }): Promise<TorBoxCDNStatus> {
+    return fetchApi<TorBoxCDNStatus>('/torbox/cdn', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   },
 
   async setCdnSteering(iface: string, group?: string): Promise<{ message: string }> {
