@@ -9,7 +9,7 @@ import { timeAgo } from '@/components/device-detail-dialog';
 import { Led, type LedTone } from '@/components/shell/led';
 import { Segmented } from '@/components/shell/segmented';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { TorBoxCDNStatus, TorBoxMode } from '@/types';
+import type { TorBoxCDNStatus, TorBoxMode, TorBoxPair, TorBoxPathCount } from '@/types';
 
 const MODES: { value: TorBoxMode; label: string }[] = [
   { value: 'watch', label: 'Watch' },
@@ -23,8 +23,18 @@ const MODE_TOAST: Record<TorBoxMode, string> = {
   manual: 'Manual — TorBox stays on the server it has',
 };
 
-/** The current server's light: its last light checks, by the chooser's own rule. */
+/** The current server's light: its last light checks, by the chooser's own
+ *  rule (per path it hands out, when the agent reports paths). */
 function serverTone(s: TorBoxCDNStatus): { tone: LedTone; label: string } {
+  const checks = s.pathChecks ?? [];
+  if (checks.length > 0) {
+    const worst = checks.reduce((a, b) => (b.badOf4 > a.badOf4 ? b : a));
+    const which = checks.length > 1 ? `${worst.label}: ` : '';
+    if (s.inTrouble) return { tone: 'fault', label: `Failing: ${which}${worst.badOf4} of the last 4 checks` };
+    if (worst.badOf4 > 0 || checks.some((c) => c.bad))
+      return { tone: 'amber', label: `${which}${worst.badOf4} of the last 4 checks failed` };
+    return { tone: 'link', label: 'Answering well' };
+  }
   if (!s.lastCheck) return { tone: 'off', label: 'Not checked yet' };
   if (s.inTrouble)
     return {
@@ -40,6 +50,51 @@ function serverTone(s: TorBoxCDNStatus): { tone: LedTone; label: string } {
 }
 
 const seconds = (s: number) => `${s < 10 ? s.toFixed(1) : Math.round(s)} s`;
+
+/** "4 from TorBox storage, 1 from Johannesburg" (most first, as the agent sends them). */
+function countsText(paths: TorBoxPathCount[], videos: number): string {
+  if (paths.length === 1) return videos === 1 ? `from ${paths[0].label}` : `all from ${paths[0].label}`;
+  return paths.map((p) => `${p.count} from ${p.label}`).join(', ');
+}
+
+/** A path's short name in a pair's row: its own server, TorBox storage, or
+ *  another server's machine. */
+function pathShort(path: string, label: string, region: string): string {
+  if (path === region) return 'own server';
+  if (path.startsWith('store/')) return 'storage';
+  return label;
+}
+
+/** "own server 0.6 s · storage 1.2 s (Cloudflare Marseille, 125 ms)", plus
+ *  "not looked at" / "partly measured". Empty when there's nothing to add
+ *  to the row (a server measured on its own machine only). */
+function pairPaths(p: TorBoxPair): string {
+  const parts: string[] = [];
+  const paths = p.paths ?? [];
+  if (paths.some((x) => x.path !== p.region)) {
+    for (const x of paths) {
+      const name = pathShort(x.path, x.label, p.region);
+      if (x.missing) {
+        parts.push(`${name} not measured yet`);
+        continue;
+      }
+      const notes = [x.city ? `Cloudflare ${x.city}` : '', x.city && x.rttMs > 0 ? `${Math.round(x.rttMs)} ms` : '']
+        .filter(Boolean)
+        .join(', ');
+      parts.push(`${name} ${seconds(x.firstByteS)}${notes ? ` (${notes})` : ''}`);
+    }
+  }
+  if (p.notLooked) parts.push('not looked at');
+  else if (p.partial && !paths.some((x) => x.missing)) parts.push('partly measured');
+  return parts.join(' · ');
+}
+
+const CHANGING: Record<NonNullable<TorBoxCDNStatus['changing']>['kind'], (to: string) => string> = {
+  switch: (to) => `Switching to ${to}: waiting for TorBox to take it.`,
+  pick: (to) => `Switching to ${to}: waiting for TorBox to take it.`,
+  look: (to) => `Looking at what ${to} hands out before switching to it.`,
+  return: (to) => `Going back to ${to}: waiting for TorBox to take it.`,
+};
 
 /**
  * The TorBox account's CDN server, as the agent's chooser keeps it: which
@@ -76,6 +131,13 @@ export function TorBoxServer({
 
   const since = status.since ? dayClock(status.since) : null;
   const switchedAgo = status.lastSwitch ? timeAgo(status.lastSwitch.at) : null;
+  const tv = status.tvNow;
+  const tvName = tv ? (tv.path === status.region ? `${tv.label} (own server)` : tv.label) : '';
+  const tvNotes = tv
+    ? [tv.city ? `Cloudflare ${tv.city}` : '', tv.rttMs ? `${Math.round(tv.rttMs)} ms` : ''].filter(Boolean).join(', ')
+    : '';
+  const failingPaths = (status.pathChecks ?? []).filter((c) => c.bad || c.error);
+  const lastLook = status.looks && status.looks.length > 0 ? status.looks[status.looks.length - 1] : null;
 
   return (
     // Sized by its own width (@container), not the window's: the card is a
@@ -97,8 +159,35 @@ export function TorBoxServer({
         />
       </div>
 
+      {(status.profile || tv) && (
+        <div className="space-y-0.5 text-[11px] text-ink-3">
+          {status.profile && status.profile.videos > 0 && (
+            <p>
+              <span className="text-ink-4">
+                {status.profile.videos === 1 ? 'Your newest video' : `Your ${status.profile.videos} newest videos`}:
+              </span>{' '}
+              {countsText(status.profile.paths, status.profile.videos)}{' '}
+              <span className="text-ink-4">(checked {dayClock(status.profile.at)})</span>
+            </p>
+          )}
+          {tv && (
+            <p>
+              <span className="text-ink-4">TV now:</span> {tvName}
+              {tv.lineLabel ? ` via ${tv.lineLabel}` : ''}
+              {tvNotes && <span className="text-ink-4"> ({tvNotes})</span>}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="space-y-1 text-[11px] text-ink-3">
         {status.problem && <p className="text-amber">{status.problem}</p>}
+        {status.changing && (
+          <p className="text-air">
+            {CHANGING[status.changing.kind]?.(status.changing.toLabel || status.changing.to) ??
+              `Changing to ${status.changing.toLabel || status.changing.to}.`}
+          </p>
+        )}
         {status.mode === 'watch' &&
           (status.wouldSwitch ? (
             <p>
@@ -117,10 +206,26 @@ export function TorBoxServer({
           </p>
         )}
         {status.pendingLine && <p>Moves to {lineName(status.pendingLine)} when nothing is streaming from TorBox.</p>}
-        {status.lastCheck && (status.lastCheck.bad || status.lastCheck.error) && (
-          <p className="text-amber">
-            Last check {timeAgo(status.lastCheck.at) ?? ''}:{' '}
-            {status.lastCheck.error || `${seconds(status.lastCheck.firstByteS)} to start`}
+        {status.pathChecks
+          ? failingPaths.map((c) => (
+              <p key={c.path} className="text-amber">
+                {status.pathChecks!.length > 1 ? `${c.label} check` : 'Last check'} {timeAgo(c.at) ?? ''}:{' '}
+                {c.error || `${seconds(c.firstByteS)} to start`}
+                {c.badOf4 > 1 ? ` (${c.badOf4} of the last 4 failed)` : ''}
+              </p>
+            ))
+          : status.lastCheck &&
+            (status.lastCheck.bad || status.lastCheck.error) && (
+              <p className="text-amber">
+                Last check {timeAgo(status.lastCheck.at) ?? ''}:{' '}
+                {status.lastCheck.error || `${seconds(status.lastCheck.firstByteS)} to start`}
+              </p>
+            )}
+        {lastLook && (
+          <p>
+            <span className="font-medium text-ink-2">Last look {timeAgo(lastLook.at) ?? ''}:</span>{' '}
+            {lastLook.regionLabel || lastLook.region}, {lastLook.outcome}
+            {(status.looksToday ?? 0) > 1 ? ` (${status.looksToday} looks today)` : ''}
           </p>
         )}
       </div>
@@ -128,7 +233,7 @@ export function TorBoxServer({
       {status.shortlist.length > 0 ? (
         <>
           <div className="hidden max-w-md grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] items-baseline gap-x-2.5 gap-y-0.5 text-[11px] @[17.5rem]:grid @md:gap-x-4">
-            <span className="text-ink-4">
+            <span className="text-ink-4" title="Each server is scored on what it hands out for your newest videos">
               Shortlist
               {status.lastRound ? ` · ${dayClock(status.lastRound)}` : ''}
             </span>
@@ -154,6 +259,7 @@ export function TorBoxServer({
                 <span className="num text-right font-mono text-ink-2">{seconds(p.firstByteS)}</span>
                 <span className="num text-right font-mono text-ink-2">{Math.round(p.tvMbps)}</span>
                 <span className="num text-right font-mono text-ink-4">{Math.round(p.piMbps)}</span>
+                {pairPaths(p) && <span className="col-span-full pb-0.5 pl-3 text-ink-4">{pairPaths(p)}</span>}
               </div>
             ))}
           </div>
@@ -172,6 +278,7 @@ export function TorBoxServer({
                 <p className="num pl-3 font-mono text-ink-3" title={`The Pi measured ${Math.round(p.piMbps)} Mbps`}>
                   {seconds(p.firstByteS)} · TV {Math.round(p.tvMbps)} Mbps
                 </p>
+                {pairPaths(p) && <p className="pl-3 text-ink-4">{pairPaths(p)}</p>}
               </div>
             ))}
           </div>

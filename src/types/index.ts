@@ -929,6 +929,55 @@ export interface TorBoxPair {
   lastGood: boolean;
   current: boolean;
   at: string;
+  /** A path this server hands out has no figures yet. */
+  partial?: boolean;
+  /** Scored on its own server: what it hands out isn't known yet. */
+  notLooked?: boolean;
+  /** Figures per path it hands out (its own server, TorBox storage, …). */
+  paths?: TorBoxPathFigures[];
+}
+
+/** Where TorBox sends the downloads: a server's own machine ("zafr") or
+ *  TorBox's storage behind Cloudflare ("store/wnam"). Never a link. */
+export interface TorBoxPathFigures {
+  path: string;
+  label: string;
+  firstByteS: number;
+  tvMbps: number;
+  piMbps: number;
+  rttMs: number;
+  /** The Cloudflare city a storage path lands in. */
+  city?: string;
+  at: string;
+  missing: boolean;
+}
+
+export interface TorBoxPathCount {
+  path: string;
+  label: string;
+  count: number;
+}
+
+export interface TorBoxPathCheck {
+  path: string;
+  label: string;
+  at: string;
+  bad: boolean;
+  badOf4: number;
+  firstByteS: number;
+  mbps: number;
+  rttMs: number;
+  city?: string;
+  error?: string;
+}
+
+export interface TorBoxLook {
+  at: string;
+  region: string;
+  regionLabel: string;
+  outcome: string;
+  kept: boolean;
+  settleS?: number;
 }
 
 export interface TorBoxCheck {
@@ -955,6 +1004,9 @@ export interface TorBoxServerInfo {
   label: string;
   name: string;
   unusableUntil?: string;
+  /** When what it hands out was last sampled (while that's fresh). */
+  lookedAt?: string;
+  pathCounts?: TorBoxPathCount[];
 }
 
 export interface TorBoxCDNStatus {
@@ -985,4 +1037,15 @@ export interface TorBoxCDNStatus {
   testFileGB?: number;
   /** Why the chooser can't test now (no test file, no download link). */
   problem?: string;
+  /** A setting change waiting for TorBox to read it back. */
+  changing?: { kind: 'switch' | 'look' | 'return' | 'pick'; to: string; toLabel: string; since: string };
+  /** What the current server hands out for your newest videos. */
+  profile?: { at: string; videos: number; paths: TorBoxPathCount[] };
+  /** The path the TV is streaming from right now. */
+  tvNow?: { path: string; label: string; line?: string; lineLabel?: string; city?: string; rttMs?: number; at: string };
+  /** The current server's paths, each with its newest light check. */
+  pathChecks?: TorBoxPathCheck[];
+  /** Recent looks at a server before switching to it, newest last. */
+  looks?: TorBoxLook[];
+  looksToday?: number;
 }
